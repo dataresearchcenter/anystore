@@ -4,7 +4,12 @@ from datetime import datetime
 
 import pytest
 
-from anystore.decorators import anycache, async_anycache, error_handler
+from anystore.decorators import (
+    anycache,
+    async_anycache,
+    async_error_handler,
+    error_handler,
+)
 from anystore.model import BaseModel
 from anystore.store import get_store
 from anystore.util.checksum import make_signature_key
@@ -124,26 +129,65 @@ def test_decorator_cache_disabled(monkeypatch):
     assert new_res == get_result(1)
 
 
-def test_decorator_error_handler():
-    @error_handler(max_retries=2)
+def test_decorator_error_handler(monkeypatch):
+    sleeps: list[float] = []
+    monkeypatch.setattr(time, "sleep", sleeps.append)
+    tries = 0
+
+    @error_handler(max_retries=3)
     def error():
-        raise Exception
+        nonlocal tries
+        tries += 1
+        raise ValueError("boom")
 
-    start = time.time()
-    try:
+    with pytest.raises(ValueError, match="boom"):
         error()
-    except Exception:
-        pass
-    assert time.time() - start > 5  # 1.x + 2.x*2
+    assert tries == 3
+    # no wait after the last try
+    assert len(sleeps) == 2
+    assert 1 <= sleeps[0] < 4  # (1.x)²
+    assert 4 <= sleeps[1] < 9  # (2.x)²
 
-    # FIXME
-    # @async_error_handler(max_retries=2)
-    # async def async_error():
-    #     raise Exception
+    @error_handler(max_retries=2)
+    def flaky():
+        nonlocal tries
+        tries += 1
+        if tries < 5:
+            raise ValueError("boom")
+        return "ok"
 
-    # start = time.time()
-    # try:
-    #     async_error()
-    # except Exception:
-    #     pass
-    # assert time.time() - start > 5  # 1.x + 2.x*2
+    assert flaky() == "ok"
+
+    @error_handler(do_raise=False)
+    def swallowed():
+        raise ValueError("boom")
+
+    assert swallowed() is None
+
+
+@pytest.mark.asyncio
+async def test_decorator_async_error_handler(monkeypatch):
+    sleeps: list[float] = []
+
+    async def _sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(asyncio, "sleep", _sleep)
+    tries = 0
+
+    @async_error_handler(max_retries=2)
+    async def error():
+        nonlocal tries
+        tries += 1
+        raise ValueError("boom")
+
+    with pytest.raises(ValueError, match="boom"):
+        await error()
+    assert tries == 2
+    assert len(sleeps) == 1
+
+    @async_error_handler(do_raise=False)
+    async def swallowed():
+        raise ValueError("boom")
+
+    assert await swallowed() is None

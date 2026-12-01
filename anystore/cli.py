@@ -1,19 +1,24 @@
+import os
+import sys
+from types import TracebackType
 from typing import Annotated, Any, Optional
 
 import typer
 from rich import print
 from rich.console import Console
-from structlog import BoundLogger
+from structlog.stdlib import BoundLogger
+from typer.exceptions import TyperException
 
 from anystore import __version__
 from anystore.io.handler import smart_open
 from anystore.io.read import smart_read, smart_stream_csv
 from anystore.io.write import Writer, smart_write
-from anystore.logging import configure_logging
+from anystore.logging import configure_logging, get_logger
 from anystore.logic.io import stream
 from anystore.settings import Settings
 from anystore.store import get_store
 
+log = get_logger(__name__)
 settings = Settings()
 cli = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=settings.debug)
 console = Console(stderr=True)
@@ -21,19 +26,47 @@ console = Console(stderr=True)
 state = {"uri": settings.uri}
 
 
+PASS_THROUGH = (typer.Exit, typer.Abort, TyperException)
+
+
 class ErrorHandler:
+    """Wrap a cli command: an exception is logged as an error (and reported to
+    Sentry, if configured) and the command exits with code 1. With `DEBUG=1`
+    the exception propagates unchanged. `typer.Exit`, `typer.Abort` and usage
+    errors pass through, a closed output pipe (`| head`) ends the command
+    quietly."""
+
     def __init__(self, logger: BoundLogger | None = None) -> None:
-        self.log = logger
+        self.log = logger or log
 
     def __enter__(self) -> Any:
         pass
 
-    def __exit__(self, e, msg, _):
-        if isinstance(msg, BrokenPipeError):
-            pass
-        elif e is not None:
-            if settings.debug:
-                raise e
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> bool:
+        if not isinstance(exc, Exception) or isinstance(exc, PASS_THROUGH):
+            return False
+        if isinstance(exc, BrokenPipeError):
+            _silence_stdout()
+            return True
+        if settings.debug:
+            return False
+        msg = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+        self.log.error(msg, exc_info=(type(exc), exc, tb))
+        raise SystemExit(1) from None
+
+
+def _silence_stdout() -> None:
+    # python flushes stdout at exit, which would raise BrokenPipeError again
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+    except (OSError, ValueError):  # no real stdout, e.g. typer's CliRunner
+        pass
 
 
 @cli.callback(invoke_without_command=True)

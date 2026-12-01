@@ -141,3 +141,19 @@ store = get_store(uri="postgresql:///db", backend_config={"sql": {
 ANYSTORE_BACKEND_CONFIG__SQL__TABLE=anystore
 ANYSTORE_BACKEND_CONFIG__SQL__POOL_SIZE=5
 ```
+
+## Logging and error reporting
+
+These settings have no `ANYSTORE_` prefix, as they apply to every application built on `anystore`. Logging is set up by `anystore.logging.configure_logging`, which the CLIs call on startup.
+
+| Setting                                      | env var       | Default                          |
+| -------------------------------------------- | ------------- | -------------------------------- |
+| Log level                                    | `LOG_LEVEL`   | `info`                           |
+| JSON log lines                               | `LOG_JSON`    | `false`                          |
+| Raise exceptions instead of logging them     | `DEBUG`       | `false`                          |
+| Sentry (or compatible) dsn                   | `SENTRY_DSN`  |                                  |
+| Log context keys that become Sentry tags     | `SENTRY_TAGS` | `["dataset","batch","queue","task"]` |
+
+With `SENTRY_DSN` set and the `sentry` extra installed (`pip install anystore[sentry]`), every log event of level `error` and above is sent to Sentry, with its traceback if it carries one. Lower levels are kept as breadcrumbs of the next error. Any Sentry-compatible service works (e.g. a self-hosted [GlitchTip](https://glitchtip.com)). `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are read by the Sentry sdk itself.
+
+The `ErrorHandler` context manager of `anystore.cli` wraps a cli command: an exception is logged as an error (and so reported) and the command exits with code 1. With `DEBUG=1` the exception propagates unchanged.

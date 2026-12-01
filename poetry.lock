@@ -674,11 +674,12 @@ version = "2026.11.20"
 description = "Python package for providing Mozilla's CA Bundle."
 optional = false
 python-versions = ">=3.7"
-groups = ["dev"]
+groups = ["main", "dev"]
 files = [
     {file = "certifi-2026.11.20-py3-none-any.whl", hash = "sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f"},
     {file = "certifi-2026.11.20.tar.gz", hash = "sha256:af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e"},
 ]
+markers = {main = "extra == \"sentry\""}
 
 [[package]]
 name = "cffi"
@@ -1817,21 +1818,6 @@ files = [
     {file = "graphql_core-3.3.2-py3-none-any.whl", hash = "sha256:d83f49ee18d2db89fb575dab6ffefa8aa1bf5f60dff8a6781db6f63420041348"},
     {file = "graphql_core-3.3.2.tar.gz", hash = "sha256:15d6eee7d4364fbc202833bc6bd0d504004d8ae7c0aaf620fa884d8e437622f2"},
 ]
-
-[[package]]
-name = "griffe-pydantic"
-version = "1.3.2"
-description = "Griffe extension for Pydantic."
-optional = false
-python-versions = ">=3.11"
-groups = ["dev"]
-files = [
-    {file = "griffe_pydantic-1.3.2-py3-none-any.whl", hash = "sha256:5bb5c61abb55556427dddcb43f187d734d96da34d3d35e218674e40ae1747a2a"},
-    {file = "griffe_pydantic-1.3.2.tar.gz", hash = "sha256:4d7cddda2d30ef7814cd3d78af854d6fcc14f3f170bd07360babbec62673d4ca"},
-]
-
-[package.dependencies]
-griffelib = ">=2.0"
 
 [[package]]
 name = "griffelib"
@@ -5153,6 +5139,32 @@ botocore = ">=1.37.4,<2.0a0"
 crt = ["botocore[crt] (>=1.37.4,<2.0a0)"]
 
 [[package]]
+name = "sentry-sdk"
+version = "3.0.2"
+description = "Python client for Sentry (https://sentry.io)"
+optional = true
+python-versions = ">=3.7"
+groups = ["main"]
+markers = "extra == \"sentry\""
+files = [
+    {file = "sentry_sdk-3.0.2-py3-none-any.whl", hash = "sha256:28d9a54cfd3a278618ebb883c1eb93957505f0688d4c15c8ffc9c56ec3bc7c19"},
+    {file = "sentry_sdk-3.0.2.tar.gz", hash = "sha256:373f0a15aec8faccfac73bc5e2936224b3ed0802d4316065d418ff3898b9a2da"},
+]
+
+[package.dependencies]
+certifi = "*"
+urllib3 = ">=1.26.11"
+
+[package.extras]
+asyncio = ["httpcore[asyncio] (==1.*)"]
+flask = ["blinker (>=1.1)", "flask", "markupsafe"]
+grpcio = ["grpcio (>=1.21.1)", "protobuf (>=3.8.0)"]
+http2 = ["httpcore[http2] (==1.*)"]
+opentelemetry-otlp = ["opentelemetry-distro[otlp] (>=0.35b0)"]
+pure-eval = ["asttokens", "executing", "pure_eval"]
+quart = ["blinker (>=1.1)", "quart"]
+
+[[package]]
 name = "shellingham"
 version = "1.5.4"
 description = "Tool to Detect Surrounding Shell"
@@ -5553,7 +5565,7 @@ files = [
     {file = "urllib3-2.8.0-py3-none-any.whl", hash = "sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3"},
     {file = "urllib3-2.8.0.tar.gz", hash = "sha256:63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63"},
 ]
-markers = {main = "extra == \"s3\""}
+markers = {main = "extra == \"s3\" or extra == \"sentry\""}
 
 [package.extras]
 brotli = ["brotli (>=1.2.0) ; platform_python_implementation == \"CPython\"", "brotlicffi (>=1.2.0.0) ; platform_python_implementation != \"CPython\""]
@@ -6126,9 +6138,10 @@ lz4 = ["lz4"]
 putfs = ["putfs"]
 redis = ["fakeredis", "redis"]
 s3 = ["s3fs"]
+sentry = ["sentry-sdk"]
 sql = ["sqlalchemy"]
 
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.16"
-content-hash = "b02724547a7369f1f5a9b36c0b21544fd4a5bcedf00ceaf35db9668029147311"
+content-hash = "ca0c1f9a02873b35d5873131d87865f0d6818a6935f571a2e4516a6e6b24bbea"

@@ -29,6 +29,16 @@ class BaseSettings(_BaseSettings):
     log_level: str = Field(alias="log_level", default="info")
     """Log level (debug, info, warning, error)"""
 
+    sentry_dsn: str | None = Field(alias="sentry_dsn", default=None)
+    """Report errors to Sentry or a compatible service (needs `anystore[sentry]`).
+    `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are read by the sdk itself."""
+
+    sentry_tags: list[str] = Field(
+        alias="sentry_tags", default=["dataset", "batch", "queue", "task"]
+    )
+    """Log context keys that become Sentry tags (filterable); the other keys go
+    into the event's `log` context"""
+
     worker_threads: int = Field(alias="worker_threads", default=cpu_count())
     """Default number of threads to use for workers"""
 

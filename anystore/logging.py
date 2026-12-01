@@ -22,14 +22,27 @@ from structlog.stdlib import (
     add_logger_name,
 )
 from structlog.stdlib import get_logger as get_raw_logger
+from structlog.typing import EventDict, ExcInfo
 
 from anystore.settings import Settings
+
+try:
+    import sentry_sdk
+    from sentry_sdk.integrations.logging import LoggingIntegration
+
+    HAS_SENTRY = True
+except ImportError:  # optional extra `anystore[sentry]`
+    HAS_SENTRY = False
 
 if TYPE_CHECKING:
     from logging import _Level
 
 
 settings = Settings()
+
+# structlog keys that are not log context
+_EVENT_KEYS = {"event", "level", "logger", "timestamp", "exc_info"}
+_SENTRY_LEVELS = {"critical": "fatal"}
 
 
 def get_log_level(level: str | int | None = None) -> "_Level":
@@ -86,9 +99,79 @@ class _StderrHandler(logging.StreamHandler):
         return sys.stderr
 
 
+def _get_exc_info(value: Any) -> ExcInfo | None:
+    if isinstance(value, BaseException):
+        return (type(value), value, value.__traceback__)
+    if isinstance(value, tuple):
+        return value
+    if value:
+        exc_info = sys.exc_info()
+        if exc_info[0] is not None:
+            return exc_info
+    return None
+
+
+def report_sentry(_: Any, __: str, event_dict: EventDict) -> EventDict:
+    """structlog processor: send error events (with their traceback, if any) to
+    Sentry and keep lower levels as breadcrumbs. Does nothing without a Sentry
+    client configured with a dsn."""
+    if not HAS_SENTRY or not sentry_sdk.get_client().dsn:
+        return event_dict
+    level = str(event_dict.get("level", "info"))
+    levelno = logging.getLevelNamesMapping().get(level.upper(), logging.INFO)
+    name = event_dict.get("logger")
+    if not logging.getLogger(name).isEnabledFor(levelno):
+        return event_dict
+    message = str(event_dict.get("event", ""))
+    sentry_level = _SENTRY_LEVELS.get(level, level)
+    context = {
+        k: v
+        for k, v in event_dict.items()
+        if k not in _EVENT_KEYS and not k.startswith("_")
+    }
+    if levelno < logging.ERROR:
+        sentry_sdk.add_breadcrumb(
+            category=name, message=message, level=sentry_level, data=context
+        )
+        return event_dict
+    with sentry_sdk.new_scope() as scope:
+        for key in settings.sentry_tags:
+            if context.get(key) is not None:
+                scope.set_tag(key, str(context[key]))
+        scope.set_context("log", {"logger": name, "message": message, **context})
+        exc_info = _get_exc_info(event_dict.get("exc_info"))
+        if exc_info is not None:
+            sentry_sdk.capture_exception(exc_info)
+        else:
+            sentry_sdk.capture_message(message, level=sentry_level)  # type: ignore[arg-type]
+    return event_dict
+
+
+def init_sentry() -> bool:
+    """Start the Sentry client if `SENTRY_DSN` is set (and no client with a dsn
+    exists yet). Returns whether errors are reported."""
+    if not settings.sentry_dsn:
+        return False
+    if not HAS_SENTRY:
+        get_logger(__name__).warning(
+            "`SENTRY_DSN` is set but `sentry-sdk` is not installed, install "
+            "`anystore[sentry]`"
+        )
+        return False
+    if not sentry_sdk.get_client().dsn:
+        # `report_sentry` sends the log events; sentry's own stdlib logging hook
+        # would send them again, with the raw structlog event dict as message
+        sentry_sdk.init(
+            dsn=settings.sentry_dsn,
+            integrations=[LoggingIntegration(level=None, event_level=None)],
+        )
+    return True
+
+
 @cache
 def configure_logging(level: int | str | None = None) -> None:
-    """Configure log levels and structured logging"""
+    """Configure log levels and structured logging, and error reporting to
+    Sentry if `SENTRY_DSN` is set"""
     log_level = get_log_level(level)
     shared_processors: List[Any] = [
         add_log_level,
@@ -100,6 +183,7 @@ def configure_logging(level: int | str | None = None) -> None:
         TimeStamper(fmt="iso"),
         # format_exc_info,
         UnicodeDecoder(),
+        report_sentry,
     ]
 
     if settings.log_json:
@@ -167,6 +251,8 @@ def configure_logging(level: int | str | None = None) -> None:
             raise SystemExit(1)
 
         sys.excepthook = _excepthook
+
+    init_sentry()
 
 
 def format_json(_: Any, __: Any, ed: Dict[str, str]) -> Dict[str, str]:

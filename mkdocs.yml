@@ -89,8 +89,6 @@ markdown_extensions:
 plugins:
   - search
   - autorefs
-  - mkdocs-typer2:
-      pretty: true
   - mkdocstrings:
       default_handler: python
       handlers:
