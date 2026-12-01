@@ -23,13 +23,14 @@ The cache key is computed based on the input arguments, but can be configured.
 See below for reference details.
 """
 
+import asyncio
 import functools
 import random
 import time
 from typing import Any, Callable, Type
 
 from pydantic import BaseModel
-from structlog import BoundLogger
+from structlog.stdlib import BoundLogger
 
 from anystore.exceptions import DoesNotExist
 from anystore.logging import get_logger
@@ -178,50 +179,46 @@ def async_anycache(func=None, **kwargs):
     return _decorator(func)
 
 
-def _error_handler(
-    func: Callable[..., Any],
-    logger: BoundLogger | None = None,
-    max_retries: float | None = 1,
-    backoff_factor: int | None = 2,
-    backoff_random: bool | None = True,
-    do_raise: bool | None = settings.debug,
-    *args,
-    **kwargs,
-) -> Any:
+def _on_error(
+    e: Exception,
+    retry: int,
+    logger: BoundLogger | None,
+    max_retries: float | None,
+    backoff_factor: int | None,
+    backoff_random: bool | None,
+    do_raise: bool | None,
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+) -> float | None:
+    """Log a failed try (called in its `except` block). Returns the seconds to
+    wait before the next one, or `None` once the retries are used up."""
     _log = logger or log
-    retry = 0
     retries = max_retries or 1
-    exc: Exception | None = None
-    while retry < retries:
-        retry += 1
-        try:
-            return func(*args, **kwargs)
-        except Exception as e:
-            backoff = retry
-            if backoff_random:
-                backoff = backoff + random.random()
-            backoff = backoff ** (backoff_factor or 2)
-            exc = e
-            _log.error(
-                f"{e.__class__.__name__}: {e}",
-                args=args,
-                retry=retry,
-                max_retries=retries,
-                backoff=backoff,
-                **kwargs,
-            )
-            if retry <= retries:
-                time.sleep(backoff)
-
-    if exc is not None:
-        _log.error(
-            f"{exc.__class__.__name__}: {exc} [MAX RETRIES REACHED]",
-            args=args,
+    msg = f"{e.__class__.__name__}: {e}"
+    if retry < retries:
+        backoff: float = retry + random.random() if backoff_random else retry
+        backoff = backoff ** (backoff_factor or 2)
+        _log.warning(
+            msg,
             retry=retry,
-            **kwargs,
+            max_retries=retries,
+            backoff=backoff,
+            args=args,
+            kwargs=kwargs,
         )
-        if do_raise:
-            raise exc
+        return backoff
+    if not do_raise:
+        # swallowed here, so this is the only place it can be reported
+        _log.error(
+            f"{msg} [MAX RETRIES REACHED]",
+            exc_info=e,
+            retry=retry,
+            args=args,
+            kwargs=kwargs,
+        )
+    elif retries > 1:
+        _log.warning(f"{msg} [MAX RETRIES REACHED]", retry=retry)
+    return None
 
 
 def error_handler(
@@ -230,12 +227,12 @@ def error_handler(
     max_retries: float | None = 1,
     backoff_factor: int | None = 2,
     backoff_random: bool | None = True,
-    do_raise: bool | None = settings.debug,
+    do_raise: bool | None = True,
 ) -> Callable[..., Any]:
     """
-    Wrap any execution into an error handler that catches Exceptions and
-    optional retries. If in debug mode (env var `DEBUG=1`) it will raise the
-    exception, otherwise log the error after `max_retries`.
+    Retry a function on exceptions with increasing backoff. After `max_retries`
+    the exception is raised, or with `do_raise=False` logged as an error (and
+    reported to Sentry, if configured) and `None` returned.
 
     Example:
         ```python
@@ -247,9 +244,10 @@ def error_handler(
     Args:
         func: The function to wrap
         logger: An optional `BoundLogger` instance to use as the error logger
-        max_retries: Maximum retries
+        max_retries: Maximum tries
         backoff_factor: Increase backoff seconds by this power
         backoff_random: Calculate a bit of randomness for backoff seconds
+        do_raise: Raise the exception after the last try
 
     Returns:
         Callable: The decorated function
@@ -258,16 +256,28 @@ def error_handler(
     def _decorator(func):
         @functools.wraps(func)
         def _inner(*args, **kwargs):
-            return _error_handler(
-                func,
-                logger,
-                max_retries,
-                backoff_factor,
-                backoff_random,
-                do_raise,
-                *args,
-                **kwargs,
-            )
+            retry = 0
+            while True:
+                retry += 1
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    backoff = _on_error(
+                        e,
+                        retry,
+                        logger,
+                        max_retries,
+                        backoff_factor,
+                        backoff_random,
+                        do_raise,
+                        args,
+                        kwargs,
+                    )
+                    if backoff is None:
+                        if do_raise:
+                            raise
+                        return None
+                time.sleep(backoff)
 
         return _inner
 
@@ -279,10 +289,10 @@ def error_handler(
 def async_error_handler(
     func: Callable[..., Any] | None = None,
     logger: BoundLogger | None = None,
-    max_retries: int | None = 1,
+    max_retries: float | None = 1,
     backoff_factor: int | None = 2,
     backoff_random: bool | None = True,
-    do_raise: bool | None = settings.debug,
+    do_raise: bool | None = True,
 ) -> Callable[..., Any]:
     """
     Async implementation of the
@@ -292,16 +302,28 @@ def async_error_handler(
     def _decorator(func):
         @functools.wraps(func)
         async def _inner(*args, **kwargs):
-            return await _error_handler(
-                func,
-                logger,
-                max_retries,
-                backoff_factor,
-                backoff_random,
-                do_raise,
-                *args,
-                **kwargs,
-            )
+            retry = 0
+            while True:
+                retry += 1
+                try:
+                    return await func(*args, **kwargs)
+                except Exception as e:
+                    backoff = _on_error(
+                        e,
+                        retry,
+                        logger,
+                        max_retries,
+                        backoff_factor,
+                        backoff_random,
+                        do_raise,
+                        args,
+                        kwargs,
+                    )
+                    if backoff is None:
+                        if do_raise:
+                            raise
+                        return None
+                await asyncio.sleep(backoff)
 
         return _inner
 
