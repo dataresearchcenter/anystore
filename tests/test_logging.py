@@ -92,6 +92,18 @@ def test_logging_sentry_structlog(sentry_events):
     assert sentry_events[1]["exception"]["values"][0]["type"] == "KeyError"
 
 
+def test_logging_sentry_stdlib_extra(sentry_events):
+    configure_logging()
+    logging.getLogger("anystore.test.stdlib").error(
+        "job failed", extra={"dataset": "my_dataset", "action": "job_error"}
+    )
+    assert len(sentry_events) == 1
+    event = sentry_events[0]
+    assert event["message"] == "job failed"
+    assert event["tags"] == {"dataset": "my_dataset"}
+    assert event["contexts"]["log"]["action"] == "job_error"
+
+
 def test_logging_sentry_inactive():
     assert not sentry_sdk.get_client().dsn
     event = {"event": "boom", "level": "error"}

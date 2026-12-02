@@ -17,6 +17,7 @@ from structlog.processors import (
 )
 from structlog.stdlib import (
     BoundLogger,
+    ExtraAdder,
     LoggerFactory,
     ProcessorFormatter,
     add_logger_name,
@@ -171,7 +172,8 @@ def init_sentry() -> bool:
 @cache
 def configure_logging(level: int | str | None = None) -> None:
     """Configure log levels and structured logging, and error reporting to
-    Sentry if `SENTRY_DSN` is set"""
+    Sentry if `SENTRY_DSN` is set. The `extra` fields of stdlib log records
+    become log context, like structlog's keyword arguments."""
     log_level = get_log_level(level)
     shared_processors: List[Any] = [
         add_log_level,
@@ -190,12 +192,12 @@ def configure_logging(level: int | str | None = None) -> None:
         shared_processors.append(format_exc_info)
         shared_processors.append(format_json)
         formatter = ProcessorFormatter(
-            foreign_pre_chain=shared_processors,
+            foreign_pre_chain=[ExtraAdder(), *shared_processors],
             processor=JSONRenderer(),
         )
     else:
         formatter = ProcessorFormatter(
-            foreign_pre_chain=shared_processors,
+            foreign_pre_chain=[ExtraAdder(), *shared_processors],
             processor=ConsoleRenderer(
                 exception_formatter=(
                     structlog.dev.plain_traceback
