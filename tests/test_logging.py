@@ -122,6 +122,12 @@ def test_logging_init_sentry(monkeypatch):
     try:
         assert init_sentry() is True
         assert sentry_sdk.get_client().dsn == "https://k@sentry.invalid/1"
+        # an application started later passes its version
+        assert init_sentry(release="app@1.0") is True
+        assert sentry_sdk.get_client().options["release"] == "app@1.0"
+        # the release-less call from `configure_logging` keeps it
+        assert init_sentry() is True
+        assert sentry_sdk.get_client().options["release"] == "app@1.0"
     finally:
         sentry_sdk.init()
 
