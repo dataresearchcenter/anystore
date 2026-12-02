@@ -160,11 +160,14 @@ def init_sentry() -> bool:
         )
         return False
     if not sentry_sdk.get_client().dsn:
-        # `report_sentry` sends the log events; sentry's own stdlib logging hook
-        # would send them again, with the raw structlog event dict as message
+        # `report_sentry` sends the log events and breadcrumbs; sentry's own
+        # stdlib logging hook would send them again, the structlog ones as raw
+        # event dicts
         sentry_sdk.init(
             dsn=settings.sentry_dsn,
-            integrations=[LoggingIntegration(level=None, event_level=None)],
+            integrations=[
+                LoggingIntegration(level=None, event_level=None, breadcrumb_level=None)
+            ],
         )
     return True
 

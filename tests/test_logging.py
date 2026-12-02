@@ -124,3 +124,30 @@ def test_logging_init_sentry(monkeypatch):
         assert sentry_sdk.get_client().dsn == "https://k@sentry.invalid/1"
     finally:
         sentry_sdk.init()
+
+
+def test_logging_init_sentry_no_logging_hook(monkeypatch):
+    # only `report_sentry` reports: sentry's own stdlib logging hook (active
+    # even for a logger without handlers) must neither add events nor crumbs
+    reported: list = []
+    sentry_init = sentry_sdk.init
+
+    def _init(**kwargs):
+        sentry_init(
+            **kwargs,
+            before_send=lambda event, _: reported.append(event),
+            before_breadcrumb=lambda crumb, _: reported.append(crumb),
+        )
+
+    monkeypatch.setattr(sentry_sdk, "init", _init)
+    monkeypatch.setattr(anylogging.settings, "sentry_dsn", "https://k@sentry.invalid/1")
+    logger = logging.getLogger("anystore.test.hook")
+    monkeypatch.setattr(logger, "propagate", False)
+    monkeypatch.setattr(logger, "level", logging.INFO)
+    try:
+        assert init_sentry() is True
+        logger.info("fetching")
+        logger.error("boom")
+        assert not reported
+    finally:
+        sentry_init()
