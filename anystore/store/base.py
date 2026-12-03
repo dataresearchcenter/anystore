@@ -8,6 +8,7 @@ backend.
 import contextlib
 from datetime import datetime, timezone
 from functools import cached_property
+from glob import has_magic
 from pathlib import Path
 from typing import (
     IO,
@@ -16,6 +17,7 @@ from typing import (
     ContextManager,
     Generator,
     Generic,
+    Iterable,
     Literal,
     overload,
 )
@@ -177,6 +179,73 @@ class Store(StoreModel, Generic[V, Raise]):
             if raise_on_nonexist:
                 raise DoesNotExist(f"Key does not exist: `{key}`")
             return None
+
+    def get_many(
+        self,
+        keys: Iterable[Uri],
+        serialization_mode: Mode | None = None,
+        deserialization_func: Callable | None = None,
+        model: Model | None = None,
+        model_validate: bool | None = None,
+    ) -> dict[str, V]:
+        """
+        Get the values of several keys at once, batched where the backend
+        supports it (e.g. a single `MGET` for redis). Missing keys are omitted.
+
+        Args:
+            keys: Keys relative to store base uri
+            serialization_mode: Serialize result ("auto", "raw", "pickle",
+                "json"), overrides store settings
+            deserialization_func: Specific function to use (ignores
+                `serialization_mode`), overrides store settings
+            model: Pydantic serialization model (ignores `serialization_mode`
+                and `deserialization_func`), overrides store settings
+            model_validate: When ``model`` is set, ``False`` skips pydantic
+                validators (see `get`)
+
+        Returns:
+            The (optionally serialized) values by key, in the order of `keys`
+        """
+        serialization_mode = serialization_mode or self.serialization_mode
+        deserialization_func = deserialization_func or self.deserialization_func
+        model = model or self.model
+        if model_validate is None:
+            model_validate = True
+        # fsspec returns paths in its own normalized form (e.g. a leading
+        # slash for memory://), so match them on `_strip_protocol`
+        paths: dict[str, str] = {}
+        for key in keys:
+            fs_key = self._keys.to_fs_key(key)
+            if self._check_ttl(fs_key, raise_on_nonexist=False):
+                paths[self._fs._strip_protocol(fs_key)] = str(key)
+        if not paths:
+            return {}
+        if any(has_magic(p) for p in paths):
+            # `cat` would glob these, read them one by one instead
+            data: dict[str, bytes] = {}
+            for path in paths:
+                with contextlib.suppress(FileNotFoundError):
+                    data[path] = self._fs.cat_file(path)
+        else:
+            data = {}
+            for path, value in self._fs.cat(list(paths), on_error="return").items():
+                if isinstance(value, FileNotFoundError):
+                    continue
+                if isinstance(value, Exception):
+                    raise value
+                data[path] = value
+        data = {self._fs._strip_protocol(p): v for p, v in data.items()}
+        return {
+            key: from_store(
+                data[path],
+                serialization_mode,
+                deserialization_func=deserialization_func,
+                model=model,
+                model_validate=model_validate,
+            )
+            for path, key in paths.items()
+            if path in data
+        }
 
     # Explicit raise_on_nonexist=True always returns V
     @overload
@@ -446,7 +515,7 @@ class Store(StoreModel, Generic[V, Raise]):
 
     def _check_ttl(self, fs_key: str, raise_on_nonexist: bool | None = True) -> bool:
         """Check if key is expired by TTL; delete and return False if so."""
-        if not self.default_ttl:
+        if not self.default_ttl or getattr(self._fs, "native_ttl", False):
             return True
         try:
             info = Info(**self._fs.info(fs_key))
@@ -459,9 +528,7 @@ class Store(StoreModel, Generic[V, Raise]):
             return True
         except FileNotFoundError:  # fsspec
             if raise_on_nonexist:
-                raise DoesNotExist(
-                    f"Key does not exist: `{self._keys.to_fs_key(fs_key)}`"
-                )
+                raise DoesNotExist(f"Key does not exist: `{fs_key}`")
             return False
 
     def exists(self, key: Uri) -> bool:
@@ -676,6 +743,8 @@ class Store(StoreModel, Generic[V, Raise]):
         key = self._keys.to_fs_key(key)
         if "w" in mode:
             self._ensure_parent(key)
+            if self.default_ttl and getattr(self._fs, "native_ttl", False):
+                kwargs.setdefault("ttl", self.default_ttl)
         if compression is None:
             return self._fs.open(key, mode=mode, **kwargs)
         # a codec frame is bytes, so the backend handle is binary whatever the

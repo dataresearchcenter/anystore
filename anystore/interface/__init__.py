@@ -1,5 +1,6 @@
 from functools import cache
 
+from anystore.interface.loader import Loader, LoaderScope
 from anystore.interface.lock import Lock
 from anystore.interface.queue import Queue
 from anystore.interface.rate_limit import RateLimit
@@ -32,3 +33,17 @@ def get_rate_limit(
 ) -> RateLimit:
     store = get_store(uri)
     return RateLimit(store, resource, limit, interval, unit)
+
+
+__all__ = [
+    "Loader",
+    "LoaderScope",
+    "Lock",
+    "Queue",
+    "RateLimit",
+    "Tags",
+    "get_lock",
+    "get_queue",
+    "get_rate_limit",
+    "get_tags",
+]

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import io
 from functools import cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fsspec.spec import AbstractFileSystem
 
@@ -54,6 +54,8 @@ class RedisFileSystem(AbstractFileSystem):
 
     protocol = "redis"
     root_marker = ""
+    native_ttl = True  # `Store` skips its emulated ttl check
+    mget_chunk_size = 1000
 
     @classmethod
     def _get_kwargs_from_urls(cls, path: str) -> dict:
@@ -184,6 +186,29 @@ class RedisFileSystem(AbstractFileSystem):
         if start is not None or end is not None:
             data = data[start:end]
         return data
+
+    def cat(
+        self,
+        path: str | list[str],
+        recursive: bool = False,
+        on_error: str = "raise",
+        **kwargs: Any,
+    ) -> Any:
+        """Fetch a list of paths with `MGET` instead of one `GET` per path."""
+        if not isinstance(path, list) or recursive or kwargs:
+            return super().cat(path, recursive=recursive, on_error=on_error, **kwargs)
+        paths = [self._strip_protocol(p).strip("/") for p in path]
+        out: dict[str, Any] = {}
+        for i in range(0, len(paths), self.mget_chunk_size):
+            chunk = paths[i : i + self.mget_chunk_size]
+            for p, data in zip(chunk, self._con.mget(chunk)):
+                if data is not None:
+                    out[p] = data
+                elif on_error == "raise":
+                    raise FileNotFoundError(p)
+                elif on_error == "return":
+                    out[p] = FileNotFoundError(p)
+        return out
 
     def pipe_file(self, path: str, value: bytes, mode="overwrite", **kwargs) -> None:
         path = self._strip_protocol(path).strip("/")
