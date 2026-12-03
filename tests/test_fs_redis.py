@@ -1,3 +1,5 @@
+from unittest.mock import MagicMock
+
 import fsspec
 import pytest
 
@@ -40,3 +42,20 @@ def key():
 
 def test_fs_redis_fsspec_init():
     assert isinstance(fsspec.url_to_fs("redis://localhost")[0], RedisFileSystem)
+
+
+def test_cat_list_uses_mget(fs, monkeypatch):
+    fs.pipe_file("mget/a", b"1")
+    fs.pipe_file("mget/b", b"2")
+    con = MagicMock(wraps=fs._con)
+    monkeypatch.setattr(fs, "_con", con)
+    paths = ["mget/a", "mget/missing", "mget/b"]
+    assert fs.cat(paths, on_error="omit") == {"mget/a": b"1", "mget/b": b"2"}
+    assert con.mget.call_count == 1
+    assert not con.get.called
+    with pytest.raises(FileNotFoundError):
+        fs.cat(paths)
+    res = fs.cat(paths, on_error="return")
+    assert isinstance(res["mget/missing"], FileNotFoundError)
+    # a single path is still read with GET
+    assert fs.cat("mget/a") == b"1"

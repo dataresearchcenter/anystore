@@ -40,7 +40,6 @@ from anystore.store import Store, get_store
 from anystore.util.checksum import make_signature_key
 
 log = get_logger(__name__)
-settings = Settings()
 
 
 def _setup_decorator(**kwargs) -> tuple[Callable, Store]:
@@ -49,7 +48,7 @@ def _setup_decorator(**kwargs) -> tuple[Callable, Store]:
     store = store.model_copy()
     store.default_ttl = kwargs.pop("ttl", None) or store.default_ttl
     for key, value in kwargs.items():
-        if key not in ("uri", "model_validate"):
+        if key != "uri":
             try:
                 setattr(store, key, value)
             except ValueError as e:
@@ -79,7 +78,7 @@ def anycache(
     serialization_func: Callable | None = None,
     deserialization_func: Callable | None = None,
     ttl: int | None = None,
-    use_cache: bool | None = settings.use_cache,
+    use_cache: bool | None = None,
     **store_kwargs: Any,
 ) -> Callable[..., Any]:
     """
@@ -115,13 +114,16 @@ def anycache(
             to skip validators on a hot read path.
         key_func: Function to compute the cache key
         ttl: Key ttl for supported backends
-        use_cache: Lookup cache (default), results are always stored
+        use_cache: Lookup cache, results are always stored. Defaults to
+            the `CACHE` setting (on) at decoration time
         **store_kwargs: Any other store options or backend specific
             configuration to pass through
 
     Returns:
         Callable: The decorated function
     """
+    if use_cache is None:
+        use_cache = Settings().use_cache
     key_func, store = _setup_decorator(
         store=store,
         key_func=key_func,
@@ -129,7 +131,6 @@ def anycache(
         serialization_func=serialization_func,
         deserialization_func=deserialization_func,
         model=model,
-        model_validate=model_validate,
         ttl=ttl,
         **store_kwargs,
     )
@@ -140,7 +141,7 @@ def anycache(
             key = key_func(*args, **kwargs)
             try:
                 if key is not None and use_cache:
-                    return store.get(key)
+                    return store.get(key, model_validate=model_validate)
                 raise DoesNotExist
             except DoesNotExist:
                 res = func(*args, **kwargs)
@@ -158,6 +159,10 @@ def async_anycache(func=None, **kwargs):
     Async implementation of the [@anycache][anystore.decorators.anycache]
     decorator
     """
+    use_cache = kwargs.pop("use_cache", None)
+    if use_cache is None:
+        use_cache = Settings().use_cache
+    model_validate = kwargs.pop("model_validate", None)
     key_func, store = _setup_decorator(**kwargs)
 
     def _decorator(func):
@@ -165,8 +170,8 @@ def async_anycache(func=None, **kwargs):
         async def _inner(*args, **kwargs):
             key = key_func(*args, **kwargs)
             try:
-                if key is not None and kwargs.get("use_cache"):
-                    return store.get(key)
+                if key is not None and use_cache:
+                    return store.get(key, model_validate=model_validate)
                 raise DoesNotExist
             except DoesNotExist:
                 res = await func(*args, **kwargs)

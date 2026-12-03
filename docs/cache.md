@@ -108,3 +108,36 @@ def get_list_view(q: Query) -> Response:
     result = ... # complex computing will be cached
     return result
 ```
+
+## Typed loader
+
+`Loader` is a read-through cache for objects that live in an upstream backend (a database, a search index, an api). Register a fetch function per type, then look objects up by id. A lookup checks a per-request dict, then the store, then calls the fetch function, and stores what it fetched. Upstream misses are only remembered for the current request.
+
+```python
+from anystore import get_store
+from anystore.interface import Loader, LoaderScope
+
+loader = Loader(get_store("redis://localhost/0/my-app/loader"))
+
+
+@loader.register(User, fetch_many=fetch_users, ttl=3600)
+def fetch_user(user_id: str) -> User | None:
+    return db.get_user(user_id)
+
+
+user = loader.get(User, "1")
+users = loader.get_many(User, ["1", "2"])  # {"1": User, "2": User}, missing ids omitted
+loader.invalidate(User, "1")  # after a write
+```
+
+`fetch_many` returns the found objects keyed by the requested id; without it, `get_many` calls the fetch function per id. Reads of several keys go through `Store.get_many`, a single `MGET` on redis. Pydantic models are stored as json, other types need `serialize` / `deserialize` functions. A per-type `ttl` needs a backend with per-key ttl (redis, sql); on other backends set `default_ttl` on the store.
+
+The per-request layer is only active inside `loader.scope()`. For ASGI apps (FastAPI, Starlette) add the middleware, so repeated lookups within one request don't hit the store again:
+
+```python
+app.add_middleware(LoaderScope, loader=loader)
+```
+
+`loader.get_etag(User, "1")` returns an opaque etag of the object's content (or of a seed registered with `@loader.register_etag(User)`), to use as an http `ETag` header.
+
+For all the parameters, [see reference](./reference/loader.md)

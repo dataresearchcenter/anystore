@@ -1,5 +1,6 @@
 import time
 from datetime import datetime, timezone
+from unittest.mock import MagicMock
 
 import fsspec
 import pytest
@@ -56,6 +57,13 @@ def _test_store(fixtures_path, uri: str, literal_percent: bool = True) -> bool:
         store.get("nothing")
     assert store.get("nothing", raise_on_nonexist=False) is None
     assert store.exists("nothing") is False
+
+    # batched read: missing keys omitted, in the order asked for
+    assert store.get_many(["foo/bar/baz", "nothing", key]) == {
+        "foo/bar/baz": 1,
+        key: False,
+    }
+    assert list(store.get_many([key, "foo/bar/baz"])) == [key, "foo/bar/baz"]
 
     # invalid key
     with pytest.raises(ValueError):
@@ -262,6 +270,60 @@ def test_store_redis_prefix():
     assert not plain.exists("foo")
     store.delete("foo")
     assert not store.exists("foo")
+
+
+def test_store_redis_native_ttl(monkeypatch):
+    # redis expires keys itself, so a read is a single GET even with a default ttl
+    store = get_store("redis://localhost/test-ttl", default_ttl=60)
+    store.put("foo", "bar")
+    store.put("baz", "qux")
+    con = MagicMock(wraps=store._fs._con)
+    monkeypatch.setattr(store._fs, "_con", con)
+    assert store.get("foo") == "bar"
+    assert store.get_many(["foo", "missing", "baz"]) == {"foo": "bar", "baz": "qux"}
+    assert con.get.call_count == 1
+    assert con.mget.call_count == 1
+    assert not con.exists.called
+    assert not con.strlen.called
+
+
+def test_store_get_many_magic_keys():
+    store = get_store("memory:///magic")
+    store.put("a[1]", 1)
+    store.put("a*", 2)
+    store.put("b", 3)
+    assert store.get_many(["a[1]", "a*", "missing"]) == {"a[1]": 1, "a*": 2}
+
+
+def test_store_get_many_nothing_to_read(tmp_path):
+    for uri in ("memory:///get-many-empty", tmp_path / "empty"):
+        store = get_store(uri, default_ttl=60)
+        assert store.get_many([]) == {}
+        assert store.get_many(["missing", "missing2"]) == {}
+
+
+def test_store_get_many_read_error(tmp_path):
+    store = get_store(tmp_path)
+    store.put("a", 1)
+    store.put("dir/b", 2)
+    with pytest.raises(IsADirectoryError):
+        store.get_many(["a", "dir"])
+
+
+def test_store_open_default_ttl(tmp_path):
+    for uri in ("redis://localhost/test-open-ttl", f"sqlite:///{tmp_path}/ttl.db"):
+        store = get_store(uri, default_ttl=1)
+        with store.open("via_open", "wb") as fh:
+            fh.write(b"1")
+        assert store.exists("via_open")
+        time.sleep(1.2)
+        assert not store.exists("via_open")
+
+
+def test_store_ttl_missing_key(tmp_path):
+    store = get_store(tmp_path, default_ttl=60)
+    with pytest.raises(DoesNotExist):
+        store.get("missing")
 
 
 def test_store_redis_db_prefix():

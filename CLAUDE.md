@@ -82,7 +82,7 @@ Layer 6:  fs/           — custom fsspec filesystem implementations
 Layer 7:  store/        — Store, Keys, UriResource, virtual store
 Layer 8:  io/           — smart_read/write/stream, Writer, SmartHandler
 Layer 9:  decorators.py — @anycache, @error_handler
-Layer 10: interface/    — Queue, Tags, Lock, RateLimit
+Layer 10: interface/    — Queue, Tags, Lock, RateLimit, Loader
 Layer 11: cli.py, __init__.py
 ```
 
@@ -127,7 +127,7 @@ imports (e.g. `logic/io.py` type-hints `Store`).
     progress display with byte throughput, plus `logging_through` which routes log
     output through the same console so bars and log lines don't garble each other)
 - **`decorators.py`** — `@anycache`, `@async_anycache`, `@error_handler`, `@async_error_handler`
-- **`interface/`** — Higher-level abstractions: `Queue`/`Queues`, `Tags`, `Lock`, `RateLimit`, plus cached
+- **`interface/`** — Higher-level abstractions: `Queue`/`Queues`, `Tags`, `Lock`, `RateLimit`, `Loader` (typed read-through cache with a per-request layer, `LoaderScope` ASGI middleware), plus cached
   `get_tags` / `get_lock` / `get_queue` / `get_rate_limit` factories in `__init__.py`
 - **`cli.py`** — Typer CLI (`anystore` command)
 

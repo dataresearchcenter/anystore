@@ -102,6 +102,58 @@ async def test_decorator_async(monkeypatch):
     assert await get_data6(6) == 6
 
 
+@pytest.mark.asyncio
+async def test_decorator_async_use_cache(tmp_path):
+    calls = []
+
+    @async_anycache(uri=tmp_path / "cached")
+    async def cached(x):
+        calls.append(x)
+        return x
+
+    assert await cached(1) == 1
+    assert await cached(1) == 1
+    assert calls == [1]
+
+    @async_anycache(uri=tmp_path / "uncached", use_cache=False)
+    async def uncached(x):
+        calls.append(x)
+        return x
+
+    assert await uncached(2) == 2
+    assert await uncached(2) == 2
+    assert calls == [1, 2, 2]
+
+
+@pytest.mark.asyncio
+async def test_decorator_model_validate(tmp_path):
+    class Strict(BaseModel):
+        n: int
+
+    def make(decorator, validate):
+        @decorator(
+            uri=tmp_path, model=Strict, model_validate=validate, key_func=lambda: "k"
+        )
+        def get():
+            return Strict(n=1)
+
+        @decorator(
+            uri=tmp_path, model=Strict, model_validate=validate, key_func=lambda: "k"
+        )
+        async def aget():
+            return Strict(n=1)
+
+        return aget if decorator is async_anycache else get
+
+    get_store(tmp_path).put("k", {"n": "invalid"})
+    assert make(anycache, False)().n == "invalid"
+    assert (await make(async_anycache, False)()).n == "invalid"
+    with pytest.raises(ValueError):
+        make(anycache, True)()
+    with pytest.raises(ValueError):
+        await make(async_anycache, None)()
+
+
 def test_decorator_cache_disabled(monkeypatch):
     monkeypatch.delenv("ANYSTORE_YAML_URI")
 
@@ -120,13 +172,22 @@ def test_decorator_cache_disabled(monkeypatch):
     assert res < new_res  # not cached
     assert new_res == get_result(1)  # but new value now stored in cache
 
-    # same via env:
+    # same via env, read when the function is decorated
     monkeypatch.setenv("CACHE", "0")
-    new_res = get_result(1)
-    assert res < new_res
+
+    @anycache
+    def get_result3(x):
+        return datetime.now().isoformat()
+
+    assert get_result3(1) < get_result3(1)
 
     monkeypatch.setenv("CACHE", "1")
-    assert new_res == get_result(1)
+
+    @anycache
+    def get_result4(x):
+        return datetime.now().isoformat()
+
+    assert get_result4(1) == get_result4(1)
 
 
 def test_decorator_error_handler(monkeypatch):

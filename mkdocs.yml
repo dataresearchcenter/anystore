@@ -25,6 +25,7 @@ nav:
       - anystore.interface.tags: reference/tags.md
       - anystore.interface.lock: reference/lock.md
       - anystore.interface.queue: reference/queue.md
+      - anystore.interface.loader: reference/loader.md
     - Model:
       - anystore.model: reference/model.md
     - Logic:

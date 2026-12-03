@@ -89,6 +89,7 @@ class SqlFileSystem(AbstractFileSystem):
 
     protocol = "sql"
     root_marker = ""
+    native_ttl = True  # expired rows are skipped on read
     cachable = False  # codespell:ignore cachable
 
     @classmethod
