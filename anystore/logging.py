@@ -148,9 +148,11 @@ def report_sentry(_: Any, __: str, event_dict: EventDict) -> EventDict:
     return event_dict
 
 
-def init_sentry() -> bool:
-    """Start the Sentry client if `SENTRY_DSN` is set (and no client with a dsn
-    exists yet). Returns whether errors are reported."""
+def init_sentry(release: str | None = None) -> bool:
+    """Start the Sentry client if `SENTRY_DSN` is set and no client with a dsn
+    exists yet, or restart it to report a different `release` (an application's
+    version; without one, the sdk reads `SENTRY_RELEASE`). Returns whether errors
+    are reported."""
     if not settings.sentry_dsn:
         return False
     if not HAS_SENTRY:
@@ -159,12 +161,14 @@ def init_sentry() -> bool:
             "`anystore[sentry]`"
         )
         return False
-    if not sentry_sdk.get_client().dsn:
+    client = sentry_sdk.get_client()
+    if not client.dsn or (release and release != client.options["release"]):
         # `report_sentry` sends the log events and breadcrumbs; sentry's own
         # stdlib logging hook would send them again, the structlog ones as raw
         # event dicts
         sentry_sdk.init(
             dsn=settings.sentry_dsn,
+            release=release,
             integrations=[
                 LoggingIntegration(level=None, event_level=None, breadcrumb_level=None)
             ],
