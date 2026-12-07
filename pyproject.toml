@@ -71,7 +71,7 @@ mypy = "^2.3.1"
 pre-commit = "^4.6.2"
 flake8 = ">=6.1,<8.0"
 ipdb = "^0.13.13"
-bump2version = "^1.0.1"
+commitizen = "^4.20.1"
 moto = {extras = ["server"], version = "^5.2.4"}
 pytest-asyncio = ">=1.5.0,<1.6.0"
 mkdocstrings-python = "^2.0.11"
@@ -79,6 +79,14 @@ griffe-pydantic = "^1.1.6"
 httpx = "^0.29.0"
 zensical = "^0.1.4"
 mkdocs-autorefs = "^1.4.5"
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+version_provider = "pep621"
+version_files = ["VERSION", "anystore/__init__.py:__version__"]
+tag_format = "v$version"
+update_changelog_on_bump = true
+changelog_start_rev = "v1.6.1"
 
 [build-system]
 requires = ["poetry-core"]
