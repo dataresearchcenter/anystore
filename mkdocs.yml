@@ -34,6 +34,7 @@ nav:
     - Utilities:
       - anystore.util: reference/util.md
       - anystore.settings: reference/settings.md
+  - Changelog: changelog.md
 theme:
   name: material
   logo: https://darcdn.et/style/logos/darc/svg/DARC-Logo-RGB-Horizontal-Neg.svg
