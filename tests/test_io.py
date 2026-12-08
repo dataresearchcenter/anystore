@@ -330,6 +330,15 @@ class _UnseekableText(StringIO):
         raise OSError("unseekable")
 
 
+class _ForwardOnlyBytes(BytesIO):
+    """Seeks forward only, like a decompressing codec over an http stream"""
+
+    def seek(self, pos, whence=0):
+        if whence == 0 and pos < self.tell():
+            raise ValueError("can't rewind")
+        return super().seek(pos, whence)
+
+
 def test_io_iter_lines_lazy():
     data = b"line\n" * 100_000
     fh = BytesIO(data)
@@ -360,3 +369,12 @@ def test_io_iter_lines_unseekable(data):
         expected.pop()
     # lines spanning several chunks
     assert list(iter_lines(fh, chunk_size=3)) == expected
+
+
+@pytest.mark.parametrize("data", [b"a\nb", b"\na\nb\n", b"ab"])
+def test_io_iter_lines_forward_only(data):
+    # a seek probe would consume the first byte without rewinding
+    expected = [line for line in data.split(b"\n")]
+    if not expected[-1]:
+        expected.pop()
+    assert list(iter_lines(_ForwardOnlyBytes(data), chunk_size=3)) == expected
