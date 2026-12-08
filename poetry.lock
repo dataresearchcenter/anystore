@@ -1781,10 +1781,9 @@ dev = ["flake8", "markdown", "twine", "wheel"]
 name = "granian"
 version = "2.8.10"
 description = "A Rust HTTP server for Python applications"
-optional = true
+optional = false
 python-versions = ">=3.10"
-groups = ["main"]
-markers = "extra == \"putfs\""
+groups = ["main", "dev"]
 files = [
     {file = "granian-2.8.10-cp310-cp310-macosx_10_12_x86_64.whl", hash = "sha256:2579740843763787d86ec47b657c43546ddb429d611a2fccc8327803fd589d60"},
     {file = "granian-2.8.10-cp310-cp310-macosx_11_0_arm64.whl", hash = "sha256:e98124a0a3332bda14661f89d463324b191679b3acf1e055dd475aed8fafdb01"},
@@ -1876,6 +1875,7 @@ files = [
     {file = "granian-2.8.10-pp311-pypy311_pp73-win_amd64.whl", hash = "sha256:429f43c3e6d37a6515a7accd01ac44a1aa7340a0406e19e00cac88db0c5bc913"},
     {file = "granian-2.8.10.tar.gz", hash = "sha256:18107b45703806c3976afb0099ccd0fff079c3510be34b85e2e90d2e16953863"},
 ]
+markers = {main = "extra == \"putfs\""}
 
 [package.dependencies]
 click = ">=8.1.0"
@@ -4056,19 +4056,21 @@ tests = ["pytest"]
 name = "putfs"
 version = "0.6.5"
 description = "Efficient HTTP blob storage over local filesystem"
-optional = true
+optional = false
 python-versions = "<3.16,>=3.11"
-groups = ["main"]
-markers = "extra == \"putfs\""
+groups = ["main", "dev"]
 files = [
     {file = "putfs-0.6.5-py3-none-any.whl", hash = "sha256:fad720ab9b88ed00fb6adb1c40adbb1cbe30e9899ee3bc97ae6cc8921d0b6ebe"},
     {file = "putfs-0.6.5.tar.gz", hash = "sha256:ca08ed70d3a9b3976da0ed4482259b7999b5d8b5d9391911b405a9621e14d9d0"},
 ]
+markers = {main = "extra == \"putfs\""}
 
 [package.dependencies]
 anyio = ">=4.15.1,<5.0.0"
+anystore = {version = ">=1.5.8,<2.0.0", extras = ["http"], optional = true, markers = "extra == \"client\""}
 granian = ">=2.8.8,<3.0.0"
 starlette = ">=1.10.0,<2.0.0"
+tqdm = {version = ">=4.70.0,<5.0.0", optional = true, markers = "extra == \"client\""}
 uvloop = ">=0.23.0,<0.24.0"
 
 [package.extras]
@@ -5451,14 +5453,14 @@ tests = ["cython", "littleutils", "pygments", "pytest", "typeguard"]
 name = "starlette"
 version = "1.10.0"
 description = "The little ASGI library that shines."
-optional = true
+optional = false
 python-versions = ">=3.11"
-groups = ["main"]
-markers = "extra == \"putfs\""
+groups = ["main", "dev"]
 files = [
     {file = "starlette-1.10.0-py3-none-any.whl", hash = "sha256:478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4"},
     {file = "starlette-1.10.0.tar.gz", hash = "sha256:b8399098d4c1e3522734f7235dc79b1fc967f96cf139c81e0fa30479e0685f9b"},
 ]
+markers = {main = "extra == \"putfs\""}
 
 [package.dependencies]
 anyio = ">=4.0.0,<5"
@@ -5601,6 +5603,27 @@ files = [
 ]
 
 [[package]]
+name = "tqdm"
+version = "4.70.1"
+description = "Fast, Extensible Progress Meter"
+optional = false
+python-versions = ">=3.8"
+groups = ["dev"]
+files = [
+    {file = "tqdm-4.70.1-py3-none-any.whl", hash = "sha256:c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73"},
+    {file = "tqdm-4.70.1.tar.gz", hash = "sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4"},
+]
+
+[package.dependencies]
+colorama = {version = "*", markers = "platform_system == \"Windows\""}
+
+[package.extras]
+discord = ["envwrap", "requests"]
+notebook = ["ipywidgets (>=6)"]
+slack = ["envwrap", "slack-sdk"]
+telegram = ["envwrap", "requests"]
+
+[[package]]
 name = "traitlets"
 version = "5.16.1"
 description = "Traitlets Python configuration system"
@@ -5729,10 +5752,9 @@ files = [
 name = "uvloop"
 version = "0.23.0"
 description = "Fast implementation of asyncio event loop on top of libuv"
-optional = true
+optional = false
 python-versions = ">=3.8.1"
-groups = ["main"]
-markers = "extra == \"putfs\""
+groups = ["main", "dev"]
 files = [
     {file = "uvloop-0.23.0-cp310-cp310-macosx_10_9_universal2.whl", hash = "sha256:ce17bc317d089f361b33521654c13e30eacfd3d2034fd34e613ca9c51c969686"},
     {file = "uvloop-0.23.0-cp310-cp310-macosx_10_9_x86_64.whl", hash = "sha256:53c2c5d7e2024e46776c2d90e6c637d01102126b61aaf5faa5edaf05f8b5722a"},
@@ -5796,6 +5818,7 @@ files = [
     {file = "uvloop-0.23.0-cp39-cp39-musllinux_1_2_x86_64.whl", hash = "sha256:60ec798c40a1810d282ee046f61ecac1c5675cb898763d9f08d97d53a5e00a81"},
     {file = "uvloop-0.23.0.tar.gz", hash = "sha256:28d160f51ab4da3b187063652e643dea6831072add4adc1e6d62afbe73b6be27"},
 ]
+markers = {main = "extra == \"putfs\""}
 
 [package.extras]
 dev = ["Cython (>=3.1,<4.0)", "packaging (>=20)", "setuptools (>=60)"]
@@ -6284,4 +6307,4 @@ sql = ["sqlalchemy"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.16"
-content-hash = "ef139928adee0af12d26b21c613a14e6dae16f89806370d2938e5abbe260cef1"
+content-hash = "bea536082e801bab505f615428808cf6804c9d66cf66d1eac09641cbc8bceea7"
