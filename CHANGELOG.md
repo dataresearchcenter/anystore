@@ -1,7 +1,9 @@
-## Unreleased
+## v1.7.1 (2026-12-08)
 
 ### Fix
 
+- changelog typos
+- **io**: seekable probing codecs over http stream
 - **commitizen**: add annotated tag
 
 ## v1.7.0 (2026-12-07)
