@@ -535,7 +535,7 @@
 ### Refactor
 
 - **store**: Move validation to StoreModel
-- **store**: Move model to seperat file
+- **store**: Move model to separate file
 
 ### Perf
 
@@ -642,7 +642,7 @@
 
 ### Fix
 
-- **io**: make bytes buffer not fail in weird cirumstances
+- **io**: make bytes buffer not fail in weird circumstances
 
 ## v0.0.3 (2024-02-02)
 
