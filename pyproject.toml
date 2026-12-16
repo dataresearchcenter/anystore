@@ -76,7 +76,7 @@ putfs = {extras = ["client"], version = "^0.6.6"}
 moto = {extras = ["server"], version = "^5.2.4"}
 pytest-asyncio = ">=1.5.0,<1.6.0"
 mkdocstrings-python = "^2.0.11"
-griffe-pydantic = "^1.1.6"
+griffe-pydantic = "^1.3.2"
 httpx = "^0.29.0"
 zensical = "^0.1.4"
 mkdocs-autorefs = "^1.4.5"
